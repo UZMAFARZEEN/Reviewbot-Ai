@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ReviewBot AI — Code Review Assistant</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css"/>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="logo"><i class="ti ti-code-dots"></i></div>
+    <div>
+      <h1>ReviewBot AI</h1>
+      
+    </div>
+    
+  </div>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" onclick="switchMode('pr')" id="tab-pr">
+      <i class="ti ti-git-pull-request"></i> GitHub PR
+    </button>
+    <button class="mode-tab" onclick="switchMode('file')" id="tab-file">
+      <i class="ti ti-file-code"></i> Single File
+    </button>
+    <button class="mode-tab" onclick="switchMode('paste')" id="tab-paste">
+      <i class="ti ti-clipboard"></i> Paste Code
+    </button>
+  </div>
+
+  <div id="mode-pr">
+    <div class="url-box">
+      <div class="url-icon"><i class="ti ti-git-pull-request"></i></div>
+      <input type="text" id="pr-url"
+        placeholder="Paste a GitHub PR URL — e.g. https://github.com/owner/repo/pull/42"/>
+      <button class="fetch-btn" onclick="fetchPR()">
+        <i class="ti ti-download"></i> Fetch PR
+      </button>
+    </div>
+    <div class="url-hint">Fetches all changed files from the PR automatically</div>
+    <div id="pr-status"></div>
+    <div id="pr-info" style="display:none;"></div>
+  </div>
+
+  <div id="mode-file" style="display:none;">
+    <div class="url-box">
+      <div class="url-icon"><i class="ti ti-brand-github"></i></div>
+      <input type="text" id="github-url"
+        placeholder="Paste a GitHub file URL — e.g. https://github.com/user/repo/blob/main/app.js"/>
+      <button class="fetch-btn" onclick="fetchFromGithub()">
+        <i class="ti ti-download"></i> Fetch File
+      </button>
+    </div>
+    <div class="url-hint">Supports github.com and raw.githubusercontent.com links</div>
+    <div id="fetch-status"></div>
+  </div>
+
+  <div id="mode-paste" style="display:none;">
+    <div class="context-row">
+      <div class="field">
+        <label>Programming language</label>
+        <select id="lang">
+          <option value="JavaScript">JavaScript / TypeScript</option>
+          <option value="Python">Python</option>
+          <option value="Java">Java</option>
+          <option value="Go">Go</option>
+          <option value="SQL">SQL</option>
+          <option value="Rust">Rust</option>
+          <option value="C++">C++</option>
+          <option value="Ruby">Ruby</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>What does this code do? (optional)</label>
+        <input type="text" id="pr-desc"
+          placeholder="e.g. User login endpoint, payment handler…"/>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-label" style="margin-top:1rem;">What to check</div>
+  <div class="checks">
+    <div class="check on" data-key="security"        onclick="toggle(this)"><i class="ti ti-shield"></i> Security</div>
+    <div class="check on" data-key="bugs"            onclick="toggle(this)"><i class="ti ti-bug"></i> Bugs</div>
+    <div class="check on" data-key="performance"     onclick="toggle(this)"><i class="ti ti-bolt"></i> Performance</div>
+    <div class="check on" data-key="maintainability" onclick="toggle(this)"><i class="ti ti-tools"></i> Maintainability</div>
+    <div class="check on" data-key="code smells"     onclick="toggle(this)"><i class="ti ti-eye-off"></i> Code Smells</div>
+    <div class="check"    data-key="test coverage"   onclick="toggle(this)"><i class="ti ti-test-pipe"></i> Test Coverage</div>
+  </div>
+
+  <div class="editor-wrap">
+    <div class="editor-top">
+      <span><i class="ti ti-file-code"></i> Code to review</span>
+      <span class="lang-pill" id="lang-pill">JavaScript</span>
+    </div>
+    <textarea id="code"
+      placeholder="// Code appears here after fetching from GitHub
+// Or switch to Paste Code tab to paste manually
+// Or use quick samples below"></textarea>
+  </div>
+
+  <div id="diff-viewer" style="display:none;">
+    <div class="section-label">Changed files diff</div>
+    <div id="diff-content"></div>
+  </div>
+
+  <div class="section-label">Quick samples</div>
+  <div class="btn-row" style="margin-bottom:1.25rem;">
+    <button class="sample-btn" onclick="loadSample('security')"><i class="ti ti-shield-x"></i> Security bug</button>
+    <button class="sample-btn" onclick="loadSample('performance')"><i class="ti ti-bolt-off"></i> Performance issue</button>
+    <button class="sample-btn" onclick="loadSample('sql')"><i class="ti ti-database-x"></i> SQL problem</button>
+    <button class="sample-btn" onclick="loadSample('python')"><i class="ti ti-file-x"></i> Python upload bug</button>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-run" id="run-btn" onclick="runReview()">
+      <i class="ti ti-player-play"></i> Run Agent Review
+    </button>
+    <span class="agent-note">
+      <i class="ti ti-info-circle"></i> 3-step agentic analysis
+    </span>
+  </div>
+
+  <div id="agent-progress" style="display:none;">
+    <div class="progress-box">
+      <div class="step-row" id="step1-row">
+        <div class="step-icon pending" id="step1-icon"><i class="ti ti-search"></i></div>
+        <div class="step-info">
+          <div class="step-title">Step 1 — Understanding code</div>
+          <div class="step-desc" id="step1-desc">Agent is reading and understanding the code structure...</div>
+        </div>
+      </div>
+      <div class="step-connector"></div>
+      <div class="step-row" id="step2-row">
+        <div class="step-icon pending" id="step2-icon"><i class="ti ti-shield-search"></i></div>
+        <div class="step-info">
+          <div class="step-title">Step 2 — Deep analysis</div>
+          <div class="step-desc" id="step2-desc">Waiting for Step 1...</div>
+        </div>
+      </div>
+      <div class="step-connector"></div>
+      <div class="step-row" id="step3-row">
+        <div class="step-icon pending" id="step3-icon"><i class="ti ti-file-check"></i></div>
+        <div class="step-info">
+          <div class="step-title">Step 3 — Generating review comments</div>
+          <div class="step-desc" id="step3-desc">Waiting for Step 2...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="history-box">
+    <div class="history-header"><i class="ti ti-history"></i> Recent reviews</div>
+    <div id="history-list"></div>
+  </div>
+
+  <div id="result-area"></div>
+
+  <div class="footer">
+    Built by Tech Titans Team &nbsp;·&nbsp; 
+  </div>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>
